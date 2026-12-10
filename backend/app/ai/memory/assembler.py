@@ -115,8 +115,10 @@ async def record_memory_usage(memory_ids: list[Any]) -> None:
 
 @dataclass
 class ContextBlock:
-    """上下文中的一个块：来源、渲染文本、token 估算与裁剪优先级。"""
-    """One assembled piece, kept separate so the UI can show and edit it."""
+    """上下文中的一个块：来源、渲染文本、token 估算与裁剪优先级。
+
+    One assembled piece, kept separate so the UI can show and edit it.
+    """
 
     kind: str
     text: str
@@ -131,8 +133,10 @@ class ContextBlock:
 
 @dataclass
 class AssembledContext:
-    """装配结果：最终文本、分块明细、总 token 与是否发生裁剪。"""
-    """The finished package, plus everything needed to explain it."""
+    """装配结果：最终文本、分块明细、总 token 与是否发生裁剪。
+
+    The finished package, plus everything needed to explain it.
+    """
 
     blocks: list[ContextBlock]
     token_estimate: int
@@ -216,8 +220,9 @@ class ContextAssembler:
 
     超预算时按 knowledge → memory → project → profile 的顺序裁剪；
     无论怎么裁，最终注入文本都会写快照，保证可追溯。
+
+    Builds the context package for one call.
     """
-    """Builds the context package for one call."""
 
     def __init__(self, session: AsyncSession, *, user_id: Any, budget_tokens: int = 1800) -> None:
         self.session = session
@@ -469,8 +474,10 @@ class ContextAssembler:
 
 
 async def purge_old_snapshots(session: AsyncSession, *, days: int = 30) -> int:
-    """删除超过保留期的上下文快照，避免审计表无限增长。"""
-    """Housekeeping: snapshots are diagnostics, not records."""
+    """删除超过保留期的上下文快照，避免审计表无限增长。
+
+    Housekeeping: snapshots are diagnostics, not records.
+    """
     cutoff = datetime.now(UTC) - timedelta(days=days)
     rows = list(
         (

@@ -59,8 +59,10 @@ logger = get_logger(__name__)
 # Vocabulary
 # --------------------------------------------------------------------------- #
 class PermissionLevel(IntEnum):
-    """权限等级：数值越大范围越广；比较用整数，展示用中文标签。"""
-    """How much of the machine the agent may reach."""
+    """权限等级：数值越大范围越广；比较用整数，展示用中文标签。
+
+    How much of the machine the agent may reach.
+    """
 
     OBSERVE = 0  # read files, search, list processes, screenshot
     WORKSPACE = 1  # create/modify files, run tests and dev servers in the workspace
@@ -79,6 +81,7 @@ class PermissionLevel(IntEnum):
 
 class RiskLevel(StrEnum):
     """单次操作的风险等级；风险越高越可能触发确认。"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -90,8 +93,10 @@ class RiskLevel(StrEnum):
 
 
 class AgentMode(StrEnum):
-    """运行模式：assist 只建议，supervised 逐步确认，autonomous 在边界内自主执行。"""
-    """How much autonomy the user has granted."""
+    """运行模式：assist 只建议，supervised 逐步确认，autonomous 在边界内自主执行。
+
+    How much autonomy the user has granted.
+    """
 
     ASSIST = "assist"  # analyse and propose; never execute
     SUPERVISED = "supervised"  # execute; confirm anything risky
@@ -100,6 +105,7 @@ class AgentMode(StrEnum):
 
 class Decision(StrEnum):
     """裁决结果：allow / confirm / deny，三态而不是布尔。"""
+
     ALLOW = "allow"
     CONFIRM = "confirm"
     DENY = "deny"
@@ -107,8 +113,10 @@ class Decision(StrEnum):
 
 @dataclass(slots=True)
 class PermissionVerdict:
-    """一次裁决的完整结果：决定、原因、命中的规则与需要用户看的说明。"""
-    """The answer to "may I do this?", with the reasoning kept for the audit log."""
+    """一次裁决的完整结果：决定、原因、命中的规则与需要用户看的说明。
+
+    The answer to "may I do this?", with the reasoning kept for the audit log.
+    """
 
     decision: Decision
     reason: str
@@ -279,8 +287,10 @@ BUILTIN_DENIED: tuple[str, ...] = (
 
 @dataclass(slots=True)
 class AgentPolicy:
-    """一次运行的权限策略快照：等级、模式、工作区、允许/拒绝路径、域名与资源上限。"""
-    """The effective permission policy, resolved from settings + runtime overrides."""
+    """一次运行的权限策略快照：等级、模式、工作区、允许/拒绝路径、域名与资源上限。
+
+    The effective permission policy, resolved from settings + runtime overrides.
+    """
 
     mode: AgentMode = AgentMode.SUPERVISED
     level: PermissionLevel = PermissionLevel.WORKSPACE
@@ -549,8 +559,10 @@ def classify_command(command: str) -> tuple[RiskLevel, str]:
 # Manager
 # --------------------------------------------------------------------------- #
 class PermissionManager:
-    """权限管理器：把 AgentPolicy 变成可执行的路径/域名/命令/工具检查。"""
-    """Answers permission questions. Stateless apart from the policy it holds."""
+    """权限管理器：把 AgentPolicy 变成可执行的路径/域名/命令/工具检查。
+
+    Answers permission questions. Stateless apart from the policy it holds.
+    """
 
     def __init__(self, policy: AgentPolicy) -> None:
         self.policy = policy
