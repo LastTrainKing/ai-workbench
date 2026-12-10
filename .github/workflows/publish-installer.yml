@@ -1,0 +1,53 @@
+name: Publish installer to Release
+
+# 把已构建好的安装包 artifact 直接挂到 Release。
+#
+# 为什么单独一个 workflow：installer 构建在 Windows runner 上要 9 分钟，
+# 而把 121 MB 的 artifact 从 GitHub 内部搬到 Release 只要几十秒。
+# 这里不重新构建，只搬运指定 run 的 `AI-Workbench-Native-Setup`。
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "包含 AI-Workbench-Native-Setup artifact 的 Windows installer run id"
+        required: true
+        type: string
+      tag:
+        description: "目标 Release tag"
+        required: true
+        default: v3.0.0
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: 挂载安装包到 Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: AI-Workbench-Native-Setup
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+
+      - name: 计算校验和并上传
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          cd dist
+          sha256sum AI-Workbench-Native-Setup.exe | tee AI-Workbench-Native-Setup.exe.sha256
+          gh release upload "$TAG" \
+            AI-Workbench-Native-Setup.exe \
+            AI-Workbench-Native-Setup.exe.sha256 \
+            --clobber
