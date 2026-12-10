@@ -512,6 +512,12 @@ CHECKS = [
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows 控制台默认 cp1252，中文检查项与破折号会直接抛 UnicodeEncodeError。
+    # 日志端（Actions / 终端）都按 UTF-8 读，这里强制统一，避免校验结果没打印完就崩。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(prog="verify_native_package")
     parser.add_argument("--app", default=str(HERE / "dist" / "AI-Workbench-Native"))
     parser.add_argument("--json", default="", help="write the result as JSON here")

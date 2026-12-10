@@ -56,6 +56,8 @@ jobs:
       # `verify_native_package.py` 并启动产物** —— 一个只能在这台机器上启动的包
       # 会在这里失败，而不是在用户的机器上。
       - name: 构建原生应用包
+        env:
+          PYTHONIOENCODING: utf-8
         run: .venv\Scripts\python.exe desktop-native\build_native.py
 
       # 第 2 步：NSIS 安装包。需要 Windows 运行时二进制；
