@@ -62,6 +62,12 @@ jobs:
       - name: 获取 Windows 运行时
         run: powershell -ExecutionPolicy Bypass -File scripts\fetch-runtime.ps1
 
+      # EDB 的 PostgreSQL 压缩包是开发者发行版：pgAdmin 4、调试符号、文档、头文件
+      # 共 800 多 MB，产品一个都用不到；其中 pgAdmin 的超深路径还会让 NSIS 报
+      # “failed opening file ... create.sql”。只保留 bin / lib / share。
+      - name: 精简 PostgreSQL 运行时
+        run: .venv\Scripts\python.exe scripts\trim_runtime.py --apply
+
       # 第 2 步：PyInstaller 包。这里只构建、不校验：原始 dist 不含
       # vendor/runtime，按安装包的「自带运行时」标准检查必然误报。
       # 校验放到 payload 组装之后，针对真正要安装的那棵树做。
