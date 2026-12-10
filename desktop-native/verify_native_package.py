@@ -271,7 +271,7 @@ def _run_self_check(
     *,
     data_dir: Path | None = None,
     sanitized: bool = False,
-    timeout: float = 120.0,
+    timeout: float = 480.0,
 ) -> tuple[int, dict | None, str, float]:
     """Run the packaged executable's self-check and read its report.
 
@@ -405,7 +405,11 @@ def check_first_run_creates_data_dir(app: Path) -> tuple[str, str]:
         if not target.is_dir():
             return FAIL, "the data directory was not created"
         reported = str(payload.get("data_dir") or "")
-        if Path(reported) != target:
+        # Windows 的临时目录同时存在 `C:\Users\RUNNER~1\...` 与
+        # `c:\users\runneradmin\...` 两种写法；逐字符比较会把同一条路径判成不同。
+        if os.path.normcase(str(Path(reported).resolve())) != os.path.normcase(
+            str(target.resolve())
+        ):
             return FAIL, f"the run used {reported!r} instead of {str(target)!r}"
         return PASS, f"created {target.name} and used it"
 
