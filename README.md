@@ -1,4 +1,19 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="AI Workbench" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Windows">
+  <img src="https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square" alt="React 18">
+  <img src="https://img.shields.io/badge/WebView2-desktop-0EA5E9?style=flat-square" alt="WebView2">
+  <img src="https://img.shields.io/badge/tests-pytest-22C55E?style=flat-square" alt="pytest">
+  <img src="https://img.shields.io/badge/license-see%20LICENSE-6B7280?style=flat-square" alt="License">
+</p>
+
 # AI Workbench
+
+**简体中文**：[README.zh-CN.md](README.zh-CN.md) · **English**（本页）
 
 **A local-first personal AI agent for Windows.**
 

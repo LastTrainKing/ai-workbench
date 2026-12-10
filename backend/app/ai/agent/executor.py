@@ -16,6 +16,16 @@ Guarantees
 * Write operations are counted and capped per run (``ToolContext.max_write_ops``).
 * Every step is persisted on ``tool_calls`` + ``agent_runs.scratchpad``, so the
   whole trajectory is replayable from the AI Run page.
+
+中文说明
+--------
+工具调用 Agent 的执行器。循环很简单：组系统提示词 → 问模型下一步 →
+最多执行一个工具 → 把观察结果写回 → 继续。真正重要的是「怎么停」：
+
+- 只有 ``FINAL_ANSWER`` 才可能成为 ``SUCCEEDED``，而且还要通过产出物核验；
+- 步数用尽、检测到重复调用、空回复都记为 ``INCOMPLETE``，不伪装成完成；
+- 取消、超时、崩溃中断、Provider 错误各有独立状态，便于前端区分；
+- 每个步骤都落 ``tool_calls``，整条轨迹可以从 AI Run 页面回放。
 """
 
 from __future__ import annotations
@@ -60,12 +70,11 @@ _TOOL_BLOCK = re.compile(r"\{.*?\}", re.DOTALL)
 
 
 class AgentStopReason(StrEnum):
-    """Why the loop ended. One value per ending, and every ending has one.
+    """循环为什么结束：每一种结束都有自己的值，不能混用。
 
-    The executor used to record this as a free string and then ignore it when deciding
-    the run's status: `bool(final_answer)` was the whole test, so an agent that ran out of
-    steps produced an explanation, the explanation was truthy, and the run was written as
-    `SUCCEEDED`. "I stopped" and "I finished" became the same row.
+    曾经这里是个自由字符串，决定状态时只看 ``bool(final_answer)``：
+    步数用尽后模型给了一段解释，解释为真，整轮就被写成 ``SUCCEEDED``。
+    「我停了」和「我做完了」变成了同一行。
     """
 
     FINAL_ANSWER = "final_answer"
@@ -98,11 +107,10 @@ _STOP_REASON_STATUS: dict[AgentStopReason, RunStatus] = {
 
 
 def _as_stop_reason(value: str) -> AgentStopReason:
-    """Parse a recorded reason, refusing to guess in the optimistic direction.
+    """解析已记录的停止原因；未知值一律按 ERROR，不往乐观方向猜。
 
-    An unrecognised value means the reason was not recorded properly. It maps to `ERROR`
-    — a failure — rather than to `FINAL_ANSWER`, so a bug in the recording code cannot
-    turn an unknown ending into a success.
+    记录代码出 bug 时，宁可把未知结束显示为失败，
+    也不能让它默认变成 ``FINAL_ANSWER`` 从而伪装成功。
     """
     try:
         return AgentStopReason(value)
@@ -122,12 +130,11 @@ def _looks_like_a_path(value: str) -> bool:
 
 
 def _verify_deliverables(artifacts: dict[str, list[str]] | None) -> tuple[bool, list[str]]:
-    """Check that every file the run claims to have produced is really there.
+    """核验本轮声称产出的每个文件是否真的存在且非空。
 
-    "The model said it wrote the file" is not evidence that the file exists. A delivery
-    task's success is the file: present, and not empty. Only path-shaped artifacts are
-    checked — an id for a created task is not a file and must not be reported as a
-    missing one.
+    「模型说它写了」不是证据。交付任务的成果就是文件：
+    存在、且不是 0 字节。只检查路径形态的 artifact；
+    业务工具注册的是数据库 UUID，不能拿去做文件系统检查。
     """
     problems: list[str] = []
     for _kind, ids in (artifacts or {}).items():
@@ -174,12 +181,11 @@ class AgentOutcome:
 
 
 class AgentExecutor:
-    """Runs the plan/execute/observe loop.
+    """执行 plan / execute / observe 循环。
 
-    When a permission policy is supplied the agent also gets the computer tool
-    system: files, shell, git, processes and the network, each gated by the policy
-    and recorded in the audit trail. Without one, behaviour is exactly as before —
-    the eleven business tools only — so nothing that already worked changes.
+    传入权限策略时，Agent 额外获得「计算机工具」：文件、shell、git、进程、网络，
+    每次调用都过策略闸门并写审计。不传策略则只保留 11 个业务工具，
+    已有行为完全不变——这是为了不让「加能力」变成「改老路径」。
     """
 
     def __init__(
@@ -275,6 +281,12 @@ class AgentExecutor:
         max_steps: int | None = None,
         context: str = "",
     ) -> AgentOutcome:
+        """跑完一轮 Agent，返回可持久化的结果。
+
+        本轮新增的资源上限（输出字节、修改文件数、工具调用数、墙钟时间）
+        在每次工具调用前检查；触顶会以明确的 stop_reason 收尾，
+        而不是让循环跑到用户失去耐心。
+        """
         goal = (goal or "").strip()
         if not goal:
             raise AIError("Agent goal must not be empty", status_code=422)

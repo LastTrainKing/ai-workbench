@@ -22,6 +22,20 @@ user directory has been granted.
 running the test suite never prompt; that is the entire point of having an agent.
 Deleting a directory tree, rewriting git history or touching a system path always
 prompt, and say what, where, why and what it will cost.
+
+中文说明
+--------
+计算机 Agent 的唯一权限裁决点。工具可以把自己的 spec 写得天花乱坠，
+执行器仍然先来这里问一次；这里说不行，就是不行。
+
+三条设计原则：
+
+1. **等级，不是布尔值**：observe / workspace / system / full control 四级，
+   默认在中间——项目内自由，越界先问。
+2. **拒绝优先于允许**：先查 deny 再查 allow，且更宽的 allow 不能覆盖 deny；
+   所以即使授权了整个用户目录，``C:\\Users\\me\\.ssh`` 仍然进不去。
+3. **摩擦与后果成正比**：读工作区文件、跑测试不弹窗；
+   删目录树、改 git 历史、碰系统路径必须弹窗，并说明「做什么、在哪、为什么、代价」。
 """
 
 from __future__ import annotations
@@ -45,6 +59,7 @@ logger = get_logger(__name__)
 # Vocabulary
 # --------------------------------------------------------------------------- #
 class PermissionLevel(IntEnum):
+    """权限等级：数值越大范围越广；比较用整数，展示用中文标签。"""
     """How much of the machine the agent may reach."""
 
     OBSERVE = 0  # read files, search, list processes, screenshot
@@ -63,6 +78,7 @@ class PermissionLevel(IntEnum):
 
 
 class RiskLevel(StrEnum):
+    """单次操作的风险等级；风险越高越可能触发确认。"""
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -74,6 +90,7 @@ class RiskLevel(StrEnum):
 
 
 class AgentMode(StrEnum):
+    """运行模式：assist 只建议，supervised 逐步确认，autonomous 在边界内自主执行。"""
     """How much autonomy the user has granted."""
 
     ASSIST = "assist"  # analyse and propose; never execute
@@ -82,6 +99,7 @@ class AgentMode(StrEnum):
 
 
 class Decision(StrEnum):
+    """裁决结果：allow / confirm / deny，三态而不是布尔。"""
     ALLOW = "allow"
     CONFIRM = "confirm"
     DENY = "deny"
@@ -89,6 +107,7 @@ class Decision(StrEnum):
 
 @dataclass(slots=True)
 class PermissionVerdict:
+    """一次裁决的完整结果：决定、原因、命中的规则与需要用户看的说明。"""
     """The answer to "may I do this?", with the reasoning kept for the audit log."""
 
     decision: Decision
@@ -260,6 +279,7 @@ BUILTIN_DENIED: tuple[str, ...] = (
 
 @dataclass(slots=True)
 class AgentPolicy:
+    """一次运行的权限策略快照：等级、模式、工作区、允许/拒绝路径、域名与资源上限。"""
     """The effective permission policy, resolved from settings + runtime overrides."""
 
     mode: AgentMode = AgentMode.SUPERVISED
@@ -529,6 +549,7 @@ def classify_command(command: str) -> tuple[RiskLevel, str]:
 # Manager
 # --------------------------------------------------------------------------- #
 class PermissionManager:
+    """权限管理器：把 AgentPolicy 变成可执行的路径/域名/命令/工具检查。"""
     """Answers permission questions. Stateless apart from the policy it holds."""
 
     def __init__(self, policy: AgentPolicy) -> None:
@@ -566,7 +587,11 @@ class PermissionManager:
 
     # ---------------------------------------------------------------- paths --
     def check_path(self, raw: str | Path, *, write: bool = False) -> PermissionVerdict:
-        """Decide whether the agent may read or write a path."""
+        """判断 Agent 能否读/写某个路径。
+
+        顺序固定：deny → 工作区 → allow → 等级兜底。
+        deny 永远先查且不可被更宽的 allow 覆盖；符号链接/.. 先规范化再比较。
+        """
         try:
             target = self._resolve(raw)
         except (OSError, ValueError) as exc:
@@ -651,7 +676,9 @@ class PermissionManager:
 
     # -------------------------------------------------------------- domains --
     def check_domain(self, url_or_host: str, *, writes: bool = False) -> PermissionVerdict:
-        """Decide whether the agent may talk to a host.
+        """判断能否访问某个域名/URL；写请求比读请求更严格。
+
+        Decide whether the agent may talk to a host.
 
         ## Why this is not a string match any more
 
@@ -922,7 +949,9 @@ class PermissionManager:
 
     # ---------------------------------------------------------------- tools --
     def check_tool(self, spec: Any, arguments: dict[str, Any] | None = None) -> PermissionVerdict:
-        """Decide whether a tool may run, given its declared governance."""
+        """工具调用的总闸门：等级、白名单、路径/域名参数逐项检查。
+
+        Decide whether a tool may run, given its declared governance."""
         arguments = arguments or {}
         required_level = PermissionLevel(int(getattr(spec, "permission_level", 1)))
         risk = RiskLevel(str(getattr(spec, "risk_level", "low")))

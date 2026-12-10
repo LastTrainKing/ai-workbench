@@ -1,4 +1,12 @@
-"""FastAPI application factory."""
+"""FastAPI application factory.
+
+中文说明
+--------
+FastAPI 应用工厂与启动/关闭生命周期。启动时按顺序做四件事：
+初始化日志与数据库 → 执行 schema 引导/迁移 → 对账上次异常退出留下的
+「运行中」记录 → 启动后台 worker。关闭时先停 worker，再释放数据库与向量库连接。
+所有对账函数都是幂等的：崩溃恢复可以安全地重复执行。
+"""
 
 from __future__ import annotations
 
@@ -47,6 +55,11 @@ Key capabilities
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """应用生命周期：启动对账 + 可选 worker；关闭时按反序释放资源。
+
+    启动顺序刻意是「schema 先就绪，再对账」：否则对账 SQL 会在缺表时失败，
+    把真正的迁移问题伪装成「恢复失败」。
+    """
     configure_logging("api")
     settings.ensure_dirs()
     logger.info(
@@ -110,6 +123,7 @@ async def _purge_expired_revocations() -> None:
 
 
 async def _reconcile_interrupted_runs() -> None:
+    """把上次进程崩溃时仍标记为 “运行中” 的 run 收尾为失败/中断。"""
     """Close runs that a process restart left open.
 
     A `BuildRun` is driven by an in-process task and watched by a second one. When
@@ -165,6 +179,7 @@ async def _reconcile_interrupted_runs() -> None:
 
 
 async def _reconcile_stuck_employees() -> None:
+    """把长时间停在 “执行中” 的员工任务标记为超时，释放调度槽位。"""
     """Return employees a restart left mid-task to the roster.
 
     `working` and `waiting_approval` both mean "a run is in flight right now". Both are
@@ -215,6 +230,7 @@ async def _reconcile_stuck_employees() -> None:
 
 
 async def _reconcile_unknown_tool_calls() -> None:
+    """清理没有对应 run 的孤儿 tool_call 记录（崩溃窗口的残留）。"""
     """Try to turn last session's `UNKNOWN` invocations into an answer.
 
     `UNKNOWN` is honest and useless on its own: it says a tool call may or may not have had
@@ -260,6 +276,7 @@ async def _reconcile_unknown_tool_calls() -> None:
 
 
 async def _reconcile_interrupted_agent_runs() -> None:
+    """对账自主 Agent 的运行：未完成的步骤不能永远显示为 “进行中”。"""
     """Close agent runs the previous process left saying `RUNNING`.
 
     `BuildRun` was reconciled and `AIRun`/`AgentRun` were not, so a run interrupted by a
@@ -350,6 +367,7 @@ async def _reconcile_interrupted_agent_runs() -> None:
 
 
 async def _bootstrap_schema() -> None:
+    """确保数据库 schema 存在；缺表时给出明确错误，而不是让首个请求 500。"""
     """Bring the schema to head, then seed reference data (prompts, demo account).
 
     **Alembic owns the schema, including the first build.** This used to call
@@ -397,6 +415,7 @@ async def _bootstrap_schema() -> None:
 
 
 def create_app() -> FastAPI:
+    """构建 FastAPI 应用：中间件、异常处理、路由、静态前端挂载。"""
     # `/docs`, `/redoc` and `/openapi.json` describe every route, every schema and every
     # parameter. That is useful while building and a map of the attack surface in a
     # shipped build, so they are off in `prod` — see `Settings.api_docs_enabled`.

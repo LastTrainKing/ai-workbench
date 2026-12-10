@@ -16,6 +16,19 @@ answered?" is answerable after the fact.
 
 An empty profile is a normal state, not an error: a brand-new user gets a smaller
 context block, and everything still works.
+
+中文说明
+--------
+上下文装配器：在硬预算内决定「这次要告诉模型关于用户的哪些事」。
+
+两条约束：
+
+1. **预算，不是倾倒**：检索可能召回 30 条记忆，全塞进去不是个性化，是带置信度的噪音；
+   装配器会按有用性重排，只留少数几条。
+2. **构造即可见**：最终注入的原文写进 ``context_snapshots``，
+   事后可以回答「它当时到底知道什么」。
+
+空画像不是错误：新用户拿到更小的上下文块，功能照常。
 """
 
 from __future__ import annotations
@@ -102,6 +115,7 @@ async def record_memory_usage(memory_ids: list[Any]) -> None:
 
 @dataclass
 class ContextBlock:
+    """上下文中的一个块：来源、渲染文本、token 估算与裁剪优先级。"""
     """One assembled piece, kept separate so the UI can show and edit it."""
 
     kind: str
@@ -117,6 +131,7 @@ class ContextBlock:
 
 @dataclass
 class AssembledContext:
+    """装配结果：最终文本、分块明细、总 token 与是否发生裁剪。"""
     """The finished package, plus everything needed to explain it."""
 
     blocks: list[ContextBlock]
@@ -197,6 +212,11 @@ class AssembledContext:
 
 
 class ContextAssembler:
+    """按「知识 55% / 记忆 20% / 项目 15% / 画像 10%」的预算装配上下文。
+
+    超预算时按 knowledge → memory → project → profile 的顺序裁剪；
+    无论怎么裁，最终注入文本都会写快照，保证可追溯。
+    """
     """Builds the context package for one call."""
 
     def __init__(self, session: AsyncSession, *, user_id: Any, budget_tokens: int = 1800) -> None:
@@ -449,6 +469,7 @@ class ContextAssembler:
 
 
 async def purge_old_snapshots(session: AsyncSession, *, days: int = 30) -> int:
+    """删除超过保留期的上下文快照，避免审计表无限增长。"""
     """Housekeeping: snapshots are diagnostics, not records."""
     cutoff = datetime.now(UTC) - timedelta(days=days)
     rows = list(
